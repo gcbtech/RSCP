@@ -15,14 +15,18 @@ _cipher_suite = None
 _last_secret_key = None
 
 def _get_secret_key():
-    """SECRET_KEY from the app context when available, else from config.json.
-    Code outside an app context (scripts, background threads) must still
-    derive the same Fernet key create_app() uses."""
+    """SECRET_KEY from the app context when it has one, else from config.json.
+    Code outside create_app() (scripts, background threads, the jobs' bare
+    Flask app, whose SECRET_KEY is Flask's default None) must still derive the
+    same Fernet key create_app() uses."""
     try:
-        return current_app.config.get('SECRET_KEY', 'default-insecure-key')
+        key = current_app.config.get('SECRET_KEY')
     except RuntimeError:
-        from app.services.data_manager import load_config
-        return (load_config() or {}).get('SECRET_KEY', 'default-insecure-key')
+        key = None
+    if key:
+        return key
+    from app.services.data_manager import load_config
+    return (load_config() or {}).get('SECRET_KEY') or 'default-insecure-key'
 
 def get_cipher():
     """Get or create the Fernet cipher suite based on current app secret."""

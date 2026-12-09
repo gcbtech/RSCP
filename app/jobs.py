@@ -491,6 +491,10 @@ def _job_app(db_path):
         _JOB_APP = Flask('rscp.jobs', root_path=paths.APP_DIR,
                          template_folder=os.path.join(paths.APP_DIR, 'templates'))
         init_db_app(_JOB_APP)   # closes the context's shared DB connection
+    # Flask's default SECRET_KEY is None; encrypted settings (the SMTP
+    # password) must decrypt with the same key as the web app's.
+    from app.services.data_manager import load_config
+    _JOB_APP.config['SECRET_KEY'] = (load_config() or {}).get('SECRET_KEY')
     _JOB_APP.config['DATABASE'] = db_path
     return _JOB_APP
 

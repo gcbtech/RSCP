@@ -270,6 +270,48 @@ def test_eod_honours_the_2x_marker(eod, fresh_app):
     assert eod.run() == 0 and eod.sent == []
 
 
+def test_eod_job_logs_in_with_the_decrypted_smtp_password(jobs, fresh_app, db, monkeypatch):
+    """The job's bare Flask app must decrypt settings with the web app's key.
+    3.0.0-3.1.3 left its SECRET_KEY at Flask's None, so the job logged in with
+    the encrypted token and every automatic EOD email (and alert) failed."""
+    from app.services import pos_email
+    from app.services import settings as st
+    from app.services.security import encrypt
+    with fresh_app.app_context():
+        st.set_many({'POS_AUTO_EMAIL_ENABLED': True, 'POS_AUTO_EMAIL_TIME': '21:00'})
+        st.set_lenient({'POS_EMAIL_HOST': 'smtp.example.test', 'POS_EMAIL_PORT': '587',
+                        'POS_EMAIL_USER': 'store@example.test',
+                        'POS_EMAIL_RECIPIENTS': 'owner@example.test',
+                        'POS_EMAIL_PASSWORD': encrypt('s3cret-app-pw')})
+    monkeypatch.setattr(jobs, '_now', lambda: DT(2026, 10, 17, 22, 0))
+    monkeypatch.setattr(pos_email, 'build_eod_email', lambda d: ('EOD', '<p>EOD</p>', {}))
+    logins, sent = [], []
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout=None):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def starttls(self, context=None):
+            pass
+
+        def login(self, user, password):
+            logins.append((user, password))
+
+        def sendmail(self, frm, to, body):
+            sent.append(to)
+    monkeypatch.setattr(pos_email.smtplib, 'SMTP', FakeSMTP)
+
+    assert jobs.main(['eod-email', '--db', db]) == 0, _status(db, 'eod-email')
+    assert logins == [('store@example.test', 's3cret-app-pw')]
+    assert sent == [['owner@example.test']]
+
+
 def test_eod_failed_send_is_retried_and_reported(eod):
     eod.behaviour['ok'] = False
     assert eod.run() == 1 and eod.sent == []
