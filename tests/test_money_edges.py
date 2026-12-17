@@ -58,6 +58,27 @@ def test_public_api_prices_stay_dollars(fresh_app, fresh_client, monkeypatch):
     assert 'cents' not in raw
 
 
+def test_public_api_ubiquiti_aisle_and_first_stock_date(fresh_app, fresh_client, monkeypatch):
+    """The storefront's Ubiquiti category reads the Ubiquiti aisle, and its
+    "Newest arrivals" sort uses first_stock_date (None when never set)."""
+    import app.routes.public_api as public_api
+    monkeypatch.setattr(public_api, 'load_config', lambda: {'PUBLIC_API_KEY': 'k'})
+    assert 'Ubiquiti' in public_api.ALLOWED_AISLES
+    conn = _db(fresh_app)
+    conn.execute("INSERT INTO inventory_items (sku, name, sell_price_cents, quantity, location_aisle, first_stock_date) "
+                 "VALUES ('U6', 'U6 Pro', 12900, 2, 'Ubiquiti', '2026-12-17')")
+    conn.execute("INSERT INTO inventory_items (sku, name, sell_price_cents, quantity, location_aisle) "
+                 "VALUES ('L1', 'Laptop', 30000, 1, 'Laptops')")
+    conn.execute("INSERT INTO inventory_items (sku, name, sell_price_cents, quantity, location_aisle) "
+                 "VALUES ('BK', 'Back room', 100, 1, 'Back Room')")
+    conn.commit()
+    conn.close()
+    items = {i['sku']: i for i in fresh_client.get('/api/public/inventory', headers={'X-API-Key': 'k'}).get_json()}
+    assert set(items) == {'U6', 'L1'}                    # other aisles stay hidden
+    assert items['U6']['category'] == 'Ubiquiti' and items['U6']['first_stock_date'] == '2026-12-17'
+    assert items['L1']['first_stock_date'] is None
+
+
 def test_page_json_stays_dollars(fresh_app, fresh_client):
     _item(fresh_app, 'J1', 1999)
     login(fresh_client, 2)

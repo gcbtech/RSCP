@@ -26,7 +26,8 @@ logger = logging.getLogger(__name__)
 public_api_bp = Blueprint('public_api', __name__, url_prefix='/api/public')
 
 # ── Hardcoded allowlist — customers can ONLY see these aisles ──
-ALLOWED_AISLES = ('Laptops', 'Desktops', 'Servers', 'Switches', 'Glass Case', 'Glass Counter', 'Island Shelves')
+ALLOWED_AISLES = ('Laptops', 'Desktops', 'Servers', 'Switches', 'Ubiquiti', 'Glass Case', 'Glass Counter',
+                  'Island Shelves')
 
 # Wrong API keys per client IP (shared across workers, services/throttle).
 # The storefront always sends the right key, so only guessing or a
@@ -95,7 +96,8 @@ def get_public_inventory():
                     addon_2,
                     description,
                     additional_images,
-                    created_at
+                    created_at,
+                    first_stock_date
                 FROM inventory_items
                 WHERE location_aisle IN ({placeholders})
                   AND quantity > 0
@@ -152,6 +154,8 @@ def get_public_inventory():
                     'description': row['description'] or '',
                     'additional_images': additional_images,
                     'created_at': row['created_at'],
+                    # YYYY-MM-DD or None; set by hand in Inventory to move an item up "Newest arrivals"
+                    'first_stock_date': row['first_stock_date'] or None,
                 })
             
             return jsonify(items)
